@@ -159,7 +159,7 @@ Invoke-Check 'System information' {
     }
     if ($facts.isWorkstation -and $computer.NumberOfLogicalProcessors -le 2) {
         Add-Finding WARNING weak-cpu 'The processor is very limited for current Windows' "$($processor.Name.Trim()), $($computer.NumberOfLogicalProcessors) threads" `
-            'An SSD and more RAM help, but heavy websites and video calls will stay slow.'
+            'Keep few programs and tabs open, and make sure it has an SSD and 8 GB of RAM. If it is still too slow, replace the computer: the processor cannot be upgraded cheaply.'
     }
 }
 Invoke-Check 'Pending restart' {
@@ -217,7 +217,7 @@ Invoke-Check 'CPU and disk activity' {
         Detail ('Disk {0}: {1:N1} ms per operation, {2}% busy' -f $after.Name, $latency, $busyPercent)
         if ($latency -ge 100 -or $busyPercent -ge 90) {
             Add-Finding WARNING disk-slow "Disk $($after.Name) is overloaded or slow" ('{0:N0} ms per operation, {1}% busy' -f $latency, $busyPercent) `
-                'SSDs answer in ~1 ms and hard disks in ~10-20 ms. See Task Manager > Disk column for the program causing it.'
+                'Sort Task Manager by the Disk column and pause or close the top program. If nothing is using it, back up and check disk health. Normal is ~1 ms for an SSD and ~10-20 ms for a hard disk.'
         }
     }
 }
@@ -358,7 +358,7 @@ Invoke-Check 'System event log' {
     # Event 41 follows every abrupt stop; code 0 means Windows itself did not crash
     $powerLoss = Select-Event 'Kernel-Power' 41 | Where-Object { $_.Properties.Count -and "$($_.Properties[0].Value)" -eq '0' }
     Add-EventFinding $powerLoss 1 WARNING unclean 'The computer stopped without shutting down properly' `
-        'Power cut, forced power-off or total freeze. If nobody did it, suspect power supply, battery, heat or RAM.'
+        'If nobody cut the power or held the button: 1) check the power cable, outlet and charger; 2) clean the fans and watch temperatures under load; 3) test the RAM with mdsched.exe.'
 
     Add-EventFinding (Select-Event 'Kernel-Processor-Power' 37) 5 WARNING heat 'The firmware is limiting the CPU speed' `
         'Usually heat or a weak charger: clean the fans, use the original charger, update the BIOS.'
@@ -491,7 +491,7 @@ Invoke-Check 'Network' {
         foreach ($attempt in 1..10) { try { if ($ping.Send($gateway, 1000).Status -eq 'Success') { $replies++ } } catch { } }
         Detail "Gateway $gateway answered $replies of 10 pings"
         if ($replies -gt 0 -and $replies -le 8) {
-            Add-Finding WARNING net-link 'Packets are being lost on the local network' "$replies of 10 pings answered by $gateway" 'Weak Wi-Fi, a bad cable or a faulty router. The internet provider is not the cause.'
+            Add-Finding WARNING net-link 'Packets are being lost on the local network' "$replies of 10 pings answered by $gateway" '1) Test with a network cable next to the router; 2) if that fixes it, the problem is Wi-Fi: move closer or change channel; 3) if not, change the cable, then restart or replace the router. The internet provider is not the cause.'
         }
     }
     $client = New-Object Net.Sockets.TcpClient
@@ -578,46 +578,64 @@ if ($isAdmin) {
 Show-Progress 'Done' 100 -Completed
 
 $script:causeNumber = 0
-function Add-Cause([string]$Title, [string]$Reason) {
+function Add-Cause([string]$Title, [string]$Reason, [string]$FirstStep) {
     $script:causeNumber++
     Say "$causeNumber. $Title" 'Yellow'
     Say "   Why: $Reason"
+    Say "   Start with: $FirstStep"
 }
 
 Say ''
 Say '============================================================'
 Say 'LIKELY PROBLEMS'
 Say '============================================================'
-if (Test-Tag malware) { Add-Cause 'The computer is infected.' 'Defender reports active malware, which can explain almost any other symptom.' }
+if (Test-Tag malware) { Add-Cause 'The computer is infected.' 'Defender reports active malware, which can explain almost any other symptom.' `
+        'disconnect it from the internet, then run Windows Security > Scan options > Microsoft Defender Offline scan.' }
 if (Test-Tag disk-fail disk-errors) {
     Add-Cause 'A disk is probably failing, or its cable or connection is bad. BACK UP FIRST.' `
-        "disk errors were found$(if (Test-Tag disk-slow app-hang slow-boot) { ', which also explains the slowness and freezes' })."
+        "disk errors were found$(if (Test-Tag disk-slow app-hang slow-boot) { ', which also explains the slowness and freezes' })." `
+        'copy important files to another disk today. Only then test or replace the disk.'
 }
 if ((Test-Tag hardware) -or ((Test-Tag bluescreen) -and (Test-Tag app-crash))) {
-    Add-Cause 'Faulty hardware is likely: RAM first, then CPU, motherboard or power supply.' 'hardware errors, or crashes in both Windows and programs, were logged.'
-} elseif (Test-Tag bluescreen) { Add-Cause 'A driver is probably crashing Windows.' 'blue screens were logged without hardware errors.' }
+    Add-Cause 'Faulty hardware is likely: RAM first, then CPU, motherboard or power supply.' 'hardware errors, or crashes in both Windows and programs, were logged.' `
+        'undo any overclock or XMP, then press Windows+R, run mdsched.exe and let it test the RAM.'
+} elseif (Test-Tag bluescreen) { Add-Cause 'A driver is probably crashing Windows.' 'blue screens were logged without hardware errors.' `
+        'install the latest graphics, Wi-Fi and chipset drivers from the computer manufacturer, and undo any recent driver change.' }
 if (Test-Tag heat) {
-    Add-Cause 'The computer is overheating or not getting enough power, so it slows itself down.' "heat or speed limits were found$(if (Test-Tag unclean) { ', and heat can also cause the sudden shutdowns' })."
+    Add-Cause 'The computer is overheating or not getting enough power, so it slows itself down.' "heat or speed limits were found$(if (Test-Tag unclean) { ', and heat can also cause the sudden shutdowns' })." `
+        'turn it off, clean the dust from fans and vents, and use the original charger. Then run this script again.'
 }
-if (Test-Tag slow-hdd) { Add-Cause 'Windows is on a mechanical hard disk, a very common cause of a slow computer.' 'Windows does constant small reads, where an SSD is many times faster.' }
+if (Test-Tag slow-hdd) { Add-Cause 'Windows is on a mechanical hard disk, a very common cause of a slow computer.' 'Windows does constant small reads, where an SSD is many times faster.' `
+        'back up, then clone Windows to an SSD or reinstall it there.' }
 if (Test-Tag memory small-ram) {
-    Add-Cause 'There is not enough free memory for what is running.' "memory is short, or less than 8 GB is installed$(if (Test-Tag slow-hdd disk-slow) { '; Windows then uses the slow disk as memory, which makes it much worse' })."
+    Add-Cause 'There is not enough free memory for what is running.' "memory is short, or less than 8 GB is installed$(if (Test-Tag slow-hdd disk-slow) { '; Windows then uses the slow disk as memory, which makes it much worse' })." `
+        'close the program using the most memory, named in the findings below. If you need it open, add RAM.'
 }
-if (Test-Tag disk-full) { Add-Cause 'A drive is nearly full.' "see the usage below$(if (Test-Tag updates) { '; this can also be why updates fail' })." }
-if (Test-Tag cpu) { Add-Cause 'A program is using all of the CPU.' 'the CPU was saturated during the test; the finding below names the program.' }
-if ((Test-Tag disk-slow) -and -not (Test-Tag slow-hdd disk-fail disk-errors)) { Add-Cause 'The disk was overloaded during the test.' 'it was slow or busy without error messages; a program is probably using it heavily.' }
+if (Test-Tag disk-full) { Add-Cause 'A drive is nearly full.' "see the usage below$(if (Test-Tag updates) { '; this can also be why updates fail' })." `
+        'open Settings > System > Storage > Cleanup recommendations, then move large files to another disk.' }
+if (Test-Tag cpu) { Add-Cause 'A program is using all of the CPU.' 'the CPU was saturated during the test; the finding below names the program.' `
+        'restart that program. If it goes back to the top, update or uninstall it.' }
+if ((Test-Tag disk-slow) -and -not (Test-Tag slow-hdd disk-fail disk-errors)) { Add-Cause 'The disk was overloaded during the test.' 'it was slow or busy without error messages; a program is probably using it heavily.' `
+        'open Task Manager, sort by Disk, and pause or close the top program. Then run this script again.' }
 if (Test-Tag startup two-av power-saver uptime weak-cpu slow-boot) {
     $reasons = @()
+    $firstStep = if (Test-Tag two-av) { 'keep one antivirus: uninstall the extra program (Windows Defender takes over by itself) and restart. On a company computer, ask IT first.' }
+        elseif (Test-Tag startup slow-boot) { 'open Task Manager > Startup apps, disable what is not needed, then restart.' }
+        elseif (Test-Tag power-saver) { 'choose Balanced in Control Panel > Power Options.' }
+        elseif (Test-Tag uptime) { 'choose Restart (not Shut down) in the Start menu.' }
+        else { 'close programs and browser tabs that are not in use.' }
     if (Test-Tag startup) { $reasons += 'many startup programs' }
     if (Test-Tag two-av) { $reasons += 'two antivirus programs' }
     if (Test-Tag power-saver) { $reasons += 'Power saver plan' }
     if (Test-Tag uptime) { $reasons += 'no restart for weeks' }
     if (Test-Tag weak-cpu) { $reasons += 'limited processor' }
     if (Test-Tag slow-boot) { $reasons += 'slow startup' }
-    Add-Cause 'Other things are making this computer slower.' "$($reasons -join ', ')."
+    Add-Cause 'Other things are making this computer slower.' "$($reasons -join ', ')." $firstStep
 }
-if ((Test-Tag unclean) -and -not (Test-Tag hardware heat bluescreen disk-fail)) { Add-Cause 'Sudden power loss or a hard freeze.' 'there were abrupt stops but no crash or hardware error in the log.' }
-if (Test-Tag network net-link wifi) { Add-Cause 'There is a network connection problem.' 'see the network findings below.' }
+if ((Test-Tag unclean) -and -not (Test-Tag hardware heat bluescreen disk-fail)) { Add-Cause 'Sudden power loss or a hard freeze.' 'there were abrupt stops but no crash or hardware error in the log.' `
+        'ask whether someone cut the power or held the power button. If not, try another outlet and charger or power supply.' }
+if (Test-Tag network net-link wifi) { Add-Cause 'There is a network connection problem.' 'see the network findings below.' `
+        'restart the router, then test with a cable instead of Wi-Fi.' }
 if ($causeNumber -eq 0) { Say 'No underlying hardware or resource problem was detected.' 'Green' }
 
 Say ''

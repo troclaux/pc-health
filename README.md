@@ -55,7 +55,7 @@ It needs bash 4 or newer. Under WSL it cannot see the physical hardware, so run 
 
 Start at **LIKELY PROBLEMS**, near the end:
 
-- **LIKELY PROBLEMS**: the probable causes, combining related symptoms. These are informed guesses, not proof.
+- **LIKELY PROBLEMS**: the probable causes, combining related symptoms, each with the first thing to do. These are informed guesses, not proof.
 - **ALL FINDINGS**: every problem found, with the evidence and what to do.
   - `CRITICAL`: act now. If it mentions a disk, back up before anything else.
   - `WARNING`: should be fixed, or is a likely cause of trouble.

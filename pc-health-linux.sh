@@ -177,7 +177,7 @@ check_performance() {
             "Close or investigate the top process; if it is expected work, the CPU is the bottleneck."
     elif awk -v load_average="${load%% *}" -v cores="$cores" 'BEGIN {exit !(load_average > cores*2)}'; then
         finding WARNING load "Load average is more than twice the CPU threads" "load $load, $cores threads, CPU ${busy}% busy" \
-            "With low CPU use this usually means processes stuck waiting on disk or network storage."
+            "List waiting processes with: ps -eo state,pid,comm | grep ^D . If some appear, check the disk or network share they use; otherwise close the busiest programs."
     fi
     [ "$iowait" -ge 25 ] && finding WARNING disk-slow "CPU spends ${iowait}% of the time waiting for the disk" "iowait ${iowait}%" \
         "Find the process doing the I/O (sudo iotop) and check disk health."
@@ -189,7 +189,7 @@ check_performance() {
         [ -e "/sys/block/$disk" ] || continue
         detail "Disk $disk: ${await} ms per operation, ${util}% busy"
         [ "$await" -ge 100 ] && finding WARNING disk-slow "Disk $disk is responding slowly" "average ${await} ms per operation, ${util}% busy" \
-            "SSDs answer in ~1 ms and hard disks in ~10-20 ms. Check disk health and what is using it."
+            "See what is using it with: sudo iotop (if available). If nothing is, check disk health and back up. Normal is ~1 ms for an SSD and ~10-20 ms for a hard disk."
     done < <(awk -v elapsed="$elapsed_ms" 'NR==FNR {ops[$1]=$2; wait[$1]=$3; active[$1]=$4; next}
         $1 !~ /^(loop|ram|zram|dm-|sr|fd|md)/ && $2-ops[$1] >= 20 {
             printf "%s %d %d\n", $1, ($3-wait[$1])/($2-ops[$1]), 100*($4-active[$1])/elapsed}' \
@@ -200,7 +200,7 @@ check_performance() {
     zombies=$(limit 5 ps -eo state= 2>/dev/null | grep -c '^Z')
     [ "$(grep -c . <<< "$stuck")" -ge 3 ] && finding WARNING disk-slow "Several processes are stuck waiting for I/O" \
         "$(sort <<< "$stuck" | uniq -c | sort -rn | head -5 | awk '{print $2" x"$1}' | paste -sd' ')" \
-        "Usually a slow or failing disk, or an unreachable network share."
+        "Run: findmnt -t nfs,nfs4,cifs . Unmount or reconnect any share whose server is down; if there is none, check disk health and back up."
     [ "$zombies" -ge 20 ] && finding INFO zombies "$zombies zombie processes" "ps shows $zombies in state Z" \
         "Harmless individually, but their parent program has a bug; restart it."
 }
@@ -219,7 +219,7 @@ check_memory() {
     detail "Top memory (all processes with the same name added up):"; detail "$top_memory"
 
     [ "$total" -lt 3900000 ] && finding INFO small-ram "This computer has little RAM" "$((total / 1024)) MB" \
-        "Fine for a server or light use; a desktop with a modern browser needs 8 GB."
+        "For desktop use, upgrade to 8 GB if the model allows it. Nothing to do on a server or for light use."
 
     local evidence
     evidence="${available_percent}% available, swap ${swap_used_percent}% used. Top: $(head -3 <<< "$top_memory" | paste -sd, | sed 's/,/, /g')"
@@ -228,7 +228,7 @@ check_memory() {
     elif [ "$available_percent" -lt 12 ]; then
         finding WARNING memory "Memory is running low" "$evidence" "Close the top program or add RAM."
     elif [ "$swap_used_percent" -ge 80 ]; then
-        finding INFO swap "Swap is nearly full" "$evidence" "Memory ran short earlier; watch for it happening again."
+        finding INFO swap "Swap is nearly full" "$evidence" "Close or restart the top program to release memory. If it keeps happening, add RAM."
     fi
 
     if [ -r /proc/pressure/memory ]; then
@@ -286,7 +286,7 @@ check_disk_space() {
             case "$type" in ext[234]|xfs|btrfs) ;; *) continue ;; esac
             case "$mount" in /|/home|/var) ;; *) continue ;; esac
             [[ ",$used," == *,ro,* ]] && finding CRITICAL disk-fail "$mount is mounted read-only" "$filesystem $type $used" \
-                "Linux does this after filesystem errors. Back up, then run fsck from a live USB."
+                "Back up, then run fsck from a live USB. Linux does this to protect data after filesystem errors."
         done < /proc/mounts
     fi
 }
@@ -442,7 +442,7 @@ check_kernel_log() {
     match CRITICAL kernel-crash 1 "The kernel itself crashed (oops)" 'kernel BUG at|Oops: |BUG: (unable to handle|kernel NULL)' \
         "Usually a faulty driver or RAM. Update the kernel and drivers, then run memtest86+."
     match WARNING hang 1 "The system froze temporarily" 'blocked for more than [0-9]+ seconds|soft lockup|hard LOCKUP|rcu.*detected.*stall' \
-        "Usually slow or failing storage, a driver bug, or an overloaded VM host."
+        "1) Check disk health and back up; 2) install kernel and firmware updates; 3) on a VM, ask whether the host is overloaded."
     match WARNING gpu 1 "The graphics card or its driver failed" 'NVRM: Xid|amdgpu.*(ring .* timeout|GPU reset)|GPU HANG' \
         "Update or roll back the GPU driver; check GPU temperature and power cables."
     match WARNING heat 1 "The kernel logged overheating" 'temperature above threshold|critical temperature reached' "Improve cooling."
@@ -476,7 +476,7 @@ check_unclean_shutdowns() {
         fi
     done
     [ $unclean -gt 0 ] && finding WARNING unclean "The computer stopped without shutting down properly" "$unclean time(s), most recent $last_unclean" \
-        "Power cut, forced power-off, freeze or crash. If nobody did it, suspect power supply, heat or RAM."
+        "If nobody cut the power or held the button: 1) check the power cable, outlet and charger; 2) clean the fans and watch temperatures under load; 3) test the RAM with memtest86+."
 }
 
 check_services() {
@@ -540,7 +540,7 @@ check_network() {
             gateway_ok=1
             detail "Gateway packet loss: ${loss}%"
             [ "$loss" -ge 20 ] && finding WARNING net-link "Packets are being lost on the local network" "${loss}% lost to $gateway" \
-                "Weak Wi-Fi, a bad cable or a faulty router. The internet provider is not the cause."
+                "1) Test with a network cable next to the router; 2) if that fixes it, the problem is Wi-Fi: move closer or change channel; 3) if not, change the cable, then restart or replace the router. The internet provider is not the cause."
         fi
     fi
     timeout 5 bash -c 'exec 3<>/dev/tcp/1.1.1.1/443' 2>/dev/null && ip_ok=1
@@ -639,6 +639,7 @@ cause() {
     cause_number=$((cause_number + 1))
     say "$cause_number. $1" "$yellow"
     say "   Why: $2"
+    say "   Start with: $3"
 }
 tagged() { local tag; for tag in "$@"; do [ -n "${tags[$tag]:-}" ] && return 0; done; return 1; }
 
@@ -651,38 +652,49 @@ show_conclusions() {
     # Root causes that explain several symptoms at once
     if tagged disk-fail; then
         cause "A disk or its filesystem is probably failing. BACK UP FIRST." \
-            "disk errors were found$(tagged disk-slow hang && echo ', which also explains the slowness or freezes')$(tagged unclean && echo '; unexpected shutdowns can be a cause or a result')."
+            "disk errors were found$(tagged disk-slow hang && echo ', which also explains the slowness or freezes')$(tagged unclean && echo '; unexpected shutdowns can be a cause or a result')." \
+            "copy important files to another disk today. Only then test or replace the disk."
     fi
     if tagged hardware || { tagged kernel-crash && tagged app-crash; }; then
         cause "Faulty hardware is likely: RAM first, then CPU, motherboard or power supply." \
-            "hardware errors, or crashes in both the kernel and programs, were logged."
+            "hardware errors, or crashes in both the kernel and programs, were logged." \
+            "undo any overclock, then run memtest86+ overnight. If it finds errors, test the RAM modules one at a time."
     fi
     if tagged heat; then
-        cause "The computer is overheating." "high temperatures or heat slowdowns were found$(tagged unclean && echo ', and heat can also cause the sudden shutdowns')."
+        cause "The computer is overheating." "high temperatures or heat slowdowns were found$(tagged unclean && echo ', and heat can also cause the sudden shutdowns')." \
+            "turn it off, clean the dust from fans and vents, and check that every fan spins. Then run this script again."
     fi
     if tagged oom memory; then
-        cause "There is not enough memory for what is running." "$(tagged oom && echo 'Linux had to kill programs' || echo 'little memory is available')$(tagged disk-slow && echo '; swapping also makes the disk slow')."
+        cause "There is not enough memory for what is running." "$(tagged oom && echo 'Linux had to kill programs' || echo 'little memory is available')$(tagged disk-slow && echo '; swapping also makes the disk slow')." \
+            "close or limit the program using the most memory, named in the findings below. If you need it open, add RAM."
     fi
     if tagged slow-hdd; then
-        cause "The system disk is a mechanical hard disk, a very common cause of a slow computer." "every program start waits for a spinning disk; an SSD is many times faster."
+        cause "The system disk is a mechanical hard disk, a very common cause of a slow computer." "every program start waits for a spinning disk; an SSD is many times faster." \
+            "back up, then clone the system to an SSD or reinstall it there."
     fi
     if tagged small-ram && ! tagged oom memory; then
-        cause "There may be too little RAM for desktop use." "less than 4 GB is installed."
+        cause "There may be too little RAM for desktop use." "less than 4 GB is installed." \
+            "check the maximum RAM of this model and upgrade to 8 GB if possible; meanwhile keep few browser tabs open."
     fi
     if tagged cpu; then
-        cause "A program is using all of the CPU." "the CPU was saturated during the test; the finding below names the program."
+        cause "A program is using all of the CPU." "the CPU was saturated during the test; the finding below names the program." \
+            "restart that program. If it goes back to 100%, update or remove it."
     fi
     if tagged disk-full inodes; then
-        cause "A disk is full or nearly full." "see the usage below$(tagged service packages && echo '; this can also be why services or package installs fail')."
+        cause "A disk is full or nearly full." "see the usage below$(tagged service packages && echo '; this can also be why services or package installs fail')." \
+            "empty the trash, then delete or move your own large files (downloads, videos, old backups). The disk space section above shows where the space went. Do not delete system folders such as /usr or /var."
     fi
     if tagged disk-slow && ! tagged disk-fail memory oom; then
-        cause "Storage is the bottleneck." "the disk is slow without error messages: heavy use, an old hard disk, or a network share."
+        cause "Storage is the bottleneck." "the disk is slow without error messages: heavy use, an old hard disk, or a network share." \
+            "find out which program is using the disk and pause it, then run this script again."
     fi
     if tagged unclean && ! tagged disk-fail hardware heat kernel-crash; then
-        cause "Sudden power loss or a hard freeze." "there were unclean shutdowns but no hardware errors in the log."
+        cause "Sudden power loss or a hard freeze." "there were unclean shutdowns but no hardware errors in the log." \
+            "ask whether someone cut the power or held the power button. If not, try another outlet and charger or power supply."
     fi
     if tagged network net-link wifi; then
-        cause "There is a network connection problem." "see the network findings below."
+        cause "There is a network connection problem." "see the network findings below." \
+            "restart the router, then test with a cable instead of Wi-Fi."
     fi
     [ $cause_number -eq 0 ] && say "No underlying hardware or resource problem was detected." "$green"
 
