@@ -10,7 +10,7 @@
 # Options:
 #   --days N         how many days of logs to inspect (default 7)
 #   --offline        skip the internet tests
-#   --output FILE    where to save the report (default ./pc-health-<host>-<time>.txt)
+#   --output FILE    where to save the report (default: the folder this script is in)
 #
 # Exit code: 0 = nothing serious, 1 = warnings, 2 = critical problems, 64 = bad usage
 
@@ -37,7 +37,7 @@ while [ $# -gt 0 ]; do
     shift
 done
 [[ "$days" =~ ^[1-9][0-9]*$ ]] || { echo "--days needs a positive number" >&2; exit 64; }
-report="${report:-./pc-health-$(uname -n)-$(date +%Y%m%d-%H%M%S).txt}"
+report="${report:-$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/pc-health-$(uname -n)-$(date +%Y%m%d-%H%M%S).txt}"
 : > "$report" || { echo "Cannot write $report (use --output)" >&2; exit 64; }
 
 work_dir=$(mktemp -d) || exit 64

@@ -11,6 +11,10 @@ Each script is a single file that uses only what the system already has: nothing
 
 A progress bar shows the current step. A run usually takes under a minute. Slow checks are cut off so that the whole run stays at about 3 minutes even on a struggling computer; anything cut off is listed under **NOT CHECKED**.
 
+## Using a pen drive
+
+Copy `run-windows.cmd`, `pc-health-windows.ps1` and `pc-health-linux.sh` to the pen drive and run them from there. The report is saved as `pc-health-<computer>-<date>-<time>.txt` next to the scripts, not on the computer being checked. The pen drive must not be write-protected.
+
 ## Windows
 
 **Easiest way:** put `run-windows.cmd` and `pc-health-windows.ps1` in the same folder, double-click `run-windows.cmd` and click **Yes** when Windows asks for permission. It inspects the last 30 days, and the window stays open at the end so you can read the result. If Windows shows "Windows protected your PC" for a downloaded file, choose **More info > Run anyway**.
@@ -27,13 +31,13 @@ powershell -ExecutionPolicy Bypass -File "$HOME\Desktop\pc-health-windows.ps1"
 
 If the Desktop is synced by OneDrive, the path is usually `"$HOME\OneDrive\Desktop\pc-health-windows.ps1"`. If you typed another account's password to become administrator, `$HOME` is that account's folder, so write the full path instead.
 
-`-ExecutionPolicy Bypass` applies only to this one run. The report is saved to the Desktop of the account running the script.
+`-ExecutionPolicy Bypass` applies only to this one run. The report is saved in the same folder as the script.
 
 | Option | Meaning |
 |---|---|
 | `-Days 30` | Inspect 30 days of event logs (default 7) |
 | `-Offline` | Skip the internet tests |
-| `-Output C:\report.txt` | Choose where to save the report |
+| `-Output C:\report.txt` | Save the report somewhere else |
 
 ## Linux
 
@@ -41,7 +45,7 @@ If the Desktop is synced by OneDrive, the path is usually `"$HOME\OneDrive\Deskt
 sudo bash pc-health-linux.sh
 ```
 
-The report is saved in the current folder. Detailed disk SMART data is included only if `smartctl` is already on the computer; otherwise the script uses the basic check most desktops have built in.
+The report is saved in the same folder as the script. Detailed disk SMART data is included only if `smartctl` is already on the computer; otherwise the script uses the basic check most desktops have built in.
 
 | Option | Meaning |
 |---|---|

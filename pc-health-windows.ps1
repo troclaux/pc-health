@@ -10,7 +10,7 @@ Usually takes under a minute and never much more than 3 minutes. Needs nothing i
 Options:
   -Days N        how many days of event logs to inspect (default 7)
   -Offline       skip the internet tests
-  -Output FILE   where to save the report (default: Desktop)
+  -Output FILE   where to save the report (default: the folder this script is in)
 
 Exit code: 0 = nothing serious, 1 = warnings, 2 = critical problems
 #>
@@ -26,9 +26,7 @@ $isAdmin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIden
     [Security.Principal.WindowsBuiltInRole]::Administrator)
 
 if (-not $Output) {
-    $folder = [Environment]::GetFolderPath('Desktop')
-    if (-not $folder) { $folder = $env:TEMP }
-    $Output = Join-Path $folder ("pc-health-{0}-{1:yyyyMMdd-HHmmss}.txt" -f $env:COMPUTERNAME, (Get-Date))
+    $Output = Join-Path $PSScriptRoot ("pc-health-{0}-{1:yyyyMMdd-HHmmss}.txt" -f $env:COMPUTERNAME, (Get-Date))
 }
 
 # ---------------------------------------------------------------- helpers
@@ -658,9 +656,9 @@ Say ''
 Show-NewLines
 try {
     # Written once at the end: antivirus or OneDrive can lock a file that is appended to repeatedly
-    Set-Content -Path $Output -Value $reportLines.Text -Encoding UTF8
+    Set-Content -LiteralPath $Output -Value $reportLines.Text -Encoding UTF8
     Write-Host "Report saved to $Output"
-} catch { Write-Host "Could not save the report: $($_.Exception.Message)" -ForegroundColor Red }
+} catch { Write-Host "Could not save the report, so copy the text above: $($_.Exception.Message)" -ForegroundColor Red }
 $exitCode = 0
 if ($findings | Where-Object Severity -eq 'WARNING') { $exitCode = 1 }
 if ($findings | Where-Object Severity -eq 'CRITICAL') { $exitCode = 2 }
