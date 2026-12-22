@@ -13,6 +13,10 @@ A progress bar shows the current step. A run usually takes under a minute. Slow 
 
 ## Windows
 
+**Easiest way:** put `run-windows.cmd` and `pc-health-windows.ps1` in the same folder, double-click `run-windows.cmd` and click **Yes** when Windows asks for permission. It inspects the last 30 days, and the window stays open at the end so you can read the result. If Windows shows "Windows protected your PC" for a downloaded file, choose **More info > Run anyway**.
+
+**From PowerShell**, if you want to choose the options:
+
 1. Copy `pc-health-windows.ps1` to the computer, for example to the Desktop.
 2. Open the Start menu, type `powershell`, right-click **Windows PowerShell** and choose **Run as administrator**.
 3. Run this, adjusting the path if you put the file elsewhere:

@@ -1,0 +1,2 @@
+# Keep Windows line endings in every kind of download
+*.cmd -text
